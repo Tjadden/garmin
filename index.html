@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Höjdprofil från Garmin GPS-data</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    :root {
+      --bg-dark: #08090c;
+      --bg-card: #0f1114;
+      --bg-elevated: #161a1f;
+      --bg-chart: #0d0f12;
+      --border: rgba(255,255,255,0.05);
+      --border-accent: rgba(74, 185, 210, 0.35);
+      --accent: #4ab9d2;
+      --accent-hover: #6dd4eb;
+      --accent-muted: rgba(74, 185, 210, 0.12);
+      --accent-glow: rgba(74, 185, 210, 0.25);
+      --text: #f0f3f6;
+      --text-muted: #8992a0;
+      --text-dim: #5a6270;
+      --success: #3dd68c;
+      --success-muted: rgba(61, 214, 140, 0.12);
+      --danger: #ef6b78;
+      --danger-muted: rgba(239, 107, 120, 0.12);
+      --pulse-color: #e87070;
+      --pace-color: #5cb88a;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+      --shadow-card: 0 8px 40px -12px rgba(0,0,0,0.5);
+      --shadow-glow: 0 0 40px -8px var(--accent-glow);
+    }
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      background: var(--bg-dark);
+      background-image:
+        radial-gradient(ellipse 100% 60% at 50% -15%, rgba(74, 185, 210, 0.12), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 80% 50%, rgba(74, 185, 210, 0.04), transparent),
+        linear-gradient(180deg, var(--bg-dark) 0%, #0a0c0f 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .page-header {
+      margin-bottom: 2.5rem;
+      padding: 3rem 0 2.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .page-header::before {
+      content: '';
+      display: block;
+      width: 40px;
+      height: 4px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+      border-radius: 2px;
+      margin-bottom: 1.5rem;
+      opacity: 0.8;
+    }
+    h1 {
+      font-weight: 700;
+      font-size: 2rem;
+      letter-spacing: -0.03em;
+      margin-bottom: 0.65rem;
+      background: linear-gradient(135deg, #fff 0%, #b8c5d4 50%, #8a9aaa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .page-header p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      font-weight: 400;
+      max-width: 36em;
+      line-height: 1.6;
+    }
+    .upload-zone {
+      border: 2px dashed var(--border-accent);
+      border-radius: var(--radius-lg);
+      padding: 3.5rem 2rem;
+      text-align: center;
+      margin-bottom: 2rem;
+      background: var(--accent-muted);
+      cursor: pointer;
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+    .upload-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 50%, rgba(74, 185, 210, 0.08) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.35s;
+      pointer-events: none;
+    }
+    .upload-zone:hover {
+      background: rgba(74, 185, 210, 0.1);
+      border-color: rgba(74, 185, 210, 0.5);
+    }
+    .upload-zone:hover::before {
+      opacity: 1;
+    }
+    .upload-zone.dragover {
+      background: rgba(74, 185, 210, 0.18);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-muted);
+    }
+    .upload-zone input {
+      display: none;
+    }
+    .upload-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 1.25rem;
+      background: linear-gradient(135deg, var(--accent) 0%, #3aa5bb 100%);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px -4px rgba(74, 185, 210, 0.4);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .upload-zone:hover .upload-icon {
+      transform: scale(1.08) translateY(-2px);
+      box-shadow: 0 8px 28px -4px rgba(74, 185, 210, 0.5);
+    }
+    .upload-icon svg {
+      width: 24px;
+      height: 24px;
+      stroke: var(--bg-dark);
+    }
+    .upload-zone strong {
+      font-weight: 600;
+      font-size: 1.05rem;
+      display: block;
+      color: var(--text);
+    }
+    .upload-zone p {
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+      font-size: 0.875rem;
+    }
+    .chart-container {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 2.25rem;
+      position: relative;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      animation: fadeIn 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .chart-wrap {
+      position: relative;
+    }
+    #chart {
+      display: block;
+      width: 100%;
+      border-radius: 8px;
+      cursor: crosshair;
+    }
+    .chart-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 0.85rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .chart-label::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .pulse-chart-wrap .chart-label::before {
+      background: var(--pulse-color);
+      box-shadow: 0 0 12px var(--pulse-color);
+    }
+    .pace-chart-wrap .chart-label::before {
+      background: var(--pace-color);
+      box-shadow: 0 0 12px var(--pace-color);
+    }
+    .main-chart-label {
+      margin-bottom: 1rem;
+    }
+    .main-chart-label::before {
+      background: var(--accent) !important;
+      box-shadow: 0 0 12px var(--accent) !important;
+    }
+    .pulse-chart-wrap,
+    .pace-chart-wrap {
+      margin-top: 1.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .chart-tooltip {
+      position: absolute;
+      padding: 0.6rem 1.1rem;
+      background: rgba(22, 26, 31, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text);
+      border-radius: var(--radius-md);
+      font-size: 0.875rem;
+      font-weight: 600;
+      pointer-events: none;
+      z-index: 10;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      box-shadow: 0 12px 40px -8px rgba(0,0,0,0.5);
+    }
+    .error {
+      color: var(--danger);
+      padding: 1rem 1.25rem;
+      background: var(--danger-muted);
+      border-radius: 12px;
+      margin-bottom: 1.5rem;
+      display: none;
+      border: 1px solid rgba(232, 93, 106, 0.3);
+      font-size: 0.9rem;
+    }
+    .error.visible {
+      display: block;
+    }
+    .markers-form {
+      margin-top: 2rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--border);
+    }
+    .markers-form h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    .markers-form > p {
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+      line-height: 1.5;
+    }
+    .marker-row {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 0.5rem;
+      align-items: center;
+    }
+    .marker-row input {
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+    .marker-row input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .marker-row input[type="text"] {
+      flex: 2;
+      min-width: 150px;
+    }
+    .marker-row input[type="number"] {
+      width: 100px;
+    }
+    .marker-row button {
+      padding: 0.5rem 1rem;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-family: inherit;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .marker-row button:hover {
+      background: var(--bg-elevated);
+      color: var(--text);
+      border-color: rgba(255,255,255,0.12);
+    }
+    .marker-row button:focus-visible,
+    .add-marker:focus-visible,
+    .fetch-places-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .add-marker {
+      padding: 0.65rem 1.4rem;
+      background: linear-gradient(135deg, var(--accent) 0%, #3aa5bb 100%);
+      border: none;
+      color: var(--bg-dark);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-family: inherit;
+      font-weight: 600;
+      transition: all 0.25s;
+    }
+    .add-marker:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+    .fetch-places-btn {
+      padding: 0.65rem 1.4rem;
+      background: linear-gradient(135deg, var(--success) 0%, #2db873 100%);
+      border: none;
+      color: var(--bg-dark);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-family: inherit;
+      font-weight: 600;
+      transition: all 0.25s;
+    }
+    .fetch-places-btn:hover:not(:disabled) {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    .fetch-places-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .fetch-buildings-btn,
+    .fetch-pois-btn {
+      padding: 0.65rem 1.4rem;
+      background: linear-gradient(135deg, #7c6fd6 0%, #5a4dbb 100%);
+      border: none;
+      color: white;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-family: inherit;
+      font-weight: 600;
+      transition: all 0.25s;
+    }
+    .fetch-buildings-btn:hover:not(:disabled),
+    .fetch-pois-btn:hover:not(:disabled) {
+      filter: brightness(1.15);
+      transform: translateY(-1px);
+    }
+    .fetch-buildings-btn:disabled,
+    .fetch-pois-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .buildings-info {
+      margin-top: 1.5rem;
+      padding: 1.5rem;
+      background: var(--bg-elevated);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+    .buildings-info h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    .buildings-desc {
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+    }
+    .buildings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .building-item {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: 1rem;
+      align-items: center;
+      padding: 0.6rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.875rem;
+    }
+    .building-item:last-child {
+      border-bottom: none;
+    }
+    .building-name {
+      font-weight: 500;
+      color: var(--text);
+    }
+    .building-address {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      margin-top: 0.15rem;
+    }
+    .poi-category {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    .poi-category[data-cat="mat"] { background: rgba(232, 112, 112, 0.25); color: #e87070; }
+    .poi-category[data-cat="natur"] { background: rgba(61, 214, 140, 0.25); color: var(--success); }
+    .poi-category[data-cat="service"] { background: rgba(74, 185, 210, 0.25); color: var(--accent); }
+    .poi-category[data-cat="rekreation"] { background: rgba(124, 111, 214, 0.25); color: #a89be8; }
+    .poi-category[data-cat="kultur"] { background: rgba(248, 187, 90, 0.25); color: #e8a840; }
+    .poi-category[data-cat="byggnad"] { background: rgba(255,255,255,0.12); color: var(--text-muted); }
+    .places-info {
+      margin-top: 1.5rem;
+      padding: 1.5rem;
+      background: var(--bg-elevated);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+    .places-info h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    .places-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .place-item {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 1rem;
+      align-items: center;
+      padding: 0.8rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+    .place-item:hover {
+      background: rgba(255,255,255,0.02);
+    }
+    .place-item:last-child {
+      border-bottom: none;
+    }
+    .place-name {
+      font-weight: 500;
+      color: var(--text);
+    }
+    .place-dist {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .place-ele {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .hidden {
+      display: none !important;
+    }
+    .map-container {
+      margin-top: 1.5rem;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.2);
+    }
+    #map {
+      height: 320px;
+      background: var(--bg-elevated);
+    }
+    .elevation-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      margin-bottom: 1.75rem;
+      padding: 1.25rem 1.5rem;
+      background: var(--bg-elevated);
+      border-radius: var(--radius-md);
+      font-size: 0.875rem;
+      border: 1px solid var(--border);
+    }
+    .elevation-stats span {
+      color: var(--text-muted);
+    }
+    .elevation-stats strong {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      margin-left: 0.25rem;
+      font-weight: 600;
+    }
+    .page-footer {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+    .page-footer p {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+    }
+    .page-footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .page-footer a:hover {
+      color: var(--accent);
+    }
+    .map-container .leaflet-control-attribution {
+      font-size: 10px;
+      background: rgba(12, 14, 18, 0.85) !important;
+      color: var(--text-dim) !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <h1>Höjdprofil från Garmin GPS-data</h1>
+      <p>Ladda upp en GPX-fil från din Garminklocka eller Garmin Connect. Puls och tempo visas automatiskt om filen innehåller den.</p>
+    </header>
+
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".gpx,.gpx.xml,application/gpx+xml">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <div>
+        <strong>Klicka här eller dra filen hit</strong>
+        <p>Stöd för GPX-format (export från Garmin Connect)</p>
+      </div>
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <div id="chartSection" class="hidden">
+      <div class="chart-container">
+        <h4 class="chart-label main-chart-label">Höjdprofil</h4>
+        <div class="elevation-stats hidden" id="elevationStats">
+          <span>Lägsta höjd: <strong id="minEle">–</strong> m.ö.h.</span>
+          <span>Högsta höjd: <strong id="maxEle">–</strong> m.ö.h.</span>
+          <span>Höjdskillnad: <strong id="eleDiff">–</strong> m</span>
+          <span class="hr-stats hidden" id="hrStatsWrap">
+            · Puls: <strong id="minHr">–</strong>–<strong id="maxHr">–</strong> (medel <strong id="avgHr">–</strong>) bpm
+          </span>
+          <span class="pace-stats hidden" id="paceStatsWrap">
+            · Medeltempo: <strong id="avgPace">–</strong> min/km
+          </span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart"></canvas>
+          <div class="chart-tooltip hidden" id="chartTooltip"></div>
+        </div>
+        <div class="pulse-chart-wrap hidden" id="pulseChartWrap">
+          <h4 class="chart-label">Puls</h4>
+          <div class="chart-wrap" style="cursor: crosshair;">
+            <canvas id="pulseChart"></canvas>
+            <div class="chart-tooltip hidden" id="pulseTooltip"></div>
+          </div>
+        </div>
+        <div class="pace-chart-wrap hidden" id="paceChartWrap">
+          <h4 class="chart-label">Tempo</h4>
+          <div class="chart-wrap" style="cursor: crosshair;">
+            <canvas id="paceChart"></canvas>
+            <div class="chart-tooltip hidden" id="paceTooltip"></div>
+          </div>
+        </div>
+        <div class="places-info hidden" id="placesInfo">
+          <h3>Platser längs rutten</h3>
+          <div class="places-list" id="placesList"></div>
+        </div>
+        <div class="buildings-info hidden" id="buildingsInfo">
+          <h3 id="buildingsTitle">Platser längs rutten</h3>
+          <p class="buildings-desc" id="buildingsDesc"></p>
+          <div class="buildings-list" id="buildingsList"></div>
+        </div>
+        <div class="map-container hidden" id="mapContainer">
+          <div id="map"></div>
+        </div>
+        <div class="markers-form">
+          <h3>Platser längs rutten</h3>
+          <p>Platser hämtas från filen. Saknas ortsnamn? Klicka på "Hämta ortsnamn". Vill du se restauranger, caféer, utsiktspunkter, vatten, monument m.m. längs rutten? Klicka på "Hämta alla platser" (kräver internet, data från OpenStreetMap).</p>
+          <div class="btn-group">
+            <button type="button" class="add-marker" id="addMarker">+ Lägg till plats</button>
+            <button type="button" class="fetch-places-btn" id="fetchPlacesBtn">Hämta ortsnamn</button>
+            <button type="button" class="fetch-pois-btn" id="fetchAllPoisBtn">Hämta alla platser</button>
+          </div>
+          <div id="markersList"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="page-footer">
+      <p>Kartdata © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+    </footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const UPLOAD_ZONE = document.getElementById('uploadZone');
+    const FILE_INPUT = document.getElementById('fileInput');
+    const ERROR_EL = document.getElementById('error');
+    const CHART_SECTION = document.getElementById('chartSection');
+    const CHART = document.getElementById('chart');
+    const MARKERS_LIST = document.getElementById('markersList');
+    const ADD_MARKER_BTN = document.getElementById('addMarker');
+    const PLACES_LIST = document.getElementById('placesList');
+    const PLACES_INFO = document.getElementById('placesInfo');
+    const FETCH_PLACES_BTN = document.getElementById('fetchPlacesBtn');
+    const MAP_CONTAINER = document.getElementById('mapContainer');
+    const CHART_TOOLTIP = document.getElementById('chartTooltip');
+    const CHART_WRAP = CHART?.parentElement;
+    const PULSE_CHART = document.getElementById('pulseChart');
+    const PULSE_CHART_WRAP = document.getElementById('pulseChartWrap');
+    const PULSE_CHART_INNER = PULSE_CHART?.parentElement;
+    const PULSE_TOOLTIP = document.getElementById('pulseTooltip');
+    const PACE_CHART = document.getElementById('paceChart');
+    const PACE_CHART_WRAP = document.getElementById('paceChartWrap');
+    const PACE_CHART_INNER = PACE_CHART?.parentElement;
+    const PACE_TOOLTIP = document.getElementById('paceTooltip');
+    const FETCH_ALL_POIS_BTN = document.getElementById('fetchAllPoisBtn');
+    const BUILDINGS_INFO = document.getElementById('buildingsInfo');
+    const BUILDINGS_TITLE = document.getElementById('buildingsTitle');
+    const BUILDINGS_LIST = document.getElementById('buildingsList');
+    const BUILDINGS_DESC = document.getElementById('buildingsDesc');
+
+    let profileData = null;
+    let poiList = [];
+    let hoverDistKm = null;
+    let routeMap = null;
+    let customMarkers = [];
+
+    const toRad = (deg) => (deg * Math.PI) / 180;
+
+    const haversineDistance = (lat1, lon1, lat2, lon2) => {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    };
+
+    const distanceToTrack = (lat, lon, points) => {
+      let minD = Infinity;
+      points.forEach((p) => {
+        const d = haversineDistance(lat, lon, p.lat, p.lon);
+        if (d < minD) minD = d;
+      });
+      return minD;
+    };
+
+    const findClosestTrackIndex = (waypoint, points) => {
+      let minDist = Infinity;
+      let bestIdx = 0;
+      waypoint.lat = parseFloat(waypoint.lat);
+      waypoint.lon = parseFloat(waypoint.lon);
+      points.forEach((p, i) => {
+        const d = haversineDistance(waypoint.lat, waypoint.lon, p.lat, p.lon);
+        if (d < minDist) {
+          minDist = d;
+          bestIdx = i;
+        }
+      });
+      return bestIdx;
+    };
+
+    const parseGPX = (xmlText) => {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'text/xml');
+      const parseError = doc.querySelector('parsererror');
+      if (parseError) throw new Error('Ogiltig GPX-fil');
+
+      const trkpts = doc.querySelectorAll('trkpt');
+      if (!trkpts.length) throw new Error('Ingen trackdata hittades i filen');
+
+      const getPlaceName = (el) => {
+        const name = el.querySelector('name');
+        if (name?.textContent?.trim()) return name.textContent.trim();
+        const desc = el.querySelector('desc');
+        if (desc?.textContent?.trim()) return desc.textContent.trim();
+        const cmt = el.querySelector('cmt');
+        if (cmt?.textContent?.trim()) return cmt.textContent.trim();
+        return null;
+      };
+
+      const points = [];
+      const trackMarkers = [];
+      let totalDist = 0;
+
+      for (let i = 0; i < trkpts.length; i++) {
+        const pt = trkpts[i];
+        const lat = parseFloat(pt.getAttribute('lat'));
+        const lon = parseFloat(pt.getAttribute('lon'));
+        const eleEl = pt.querySelector('ele');
+        const ele = eleEl ? parseFloat(eleEl.textContent) : 0;
+        const timeEl = pt.querySelector('time');
+        const time = timeEl ? new Date(timeEl.textContent.trim()).getTime() : null;
+        let hr = null;
+        const ext = pt.querySelector('extensions');
+        if (ext) {
+          for (const el of ext.querySelectorAll('*')) {
+            if (el.localName === 'hr') {
+              hr = parseInt(el.textContent, 10);
+              if (!isNaN(hr)) break;
+            }
+          }
+        }
+
+        if (i > 0) {
+          const prev = points[i - 1];
+          totalDist += haversineDistance(prev.lat, prev.lon, lat, lon) / 1000;
+        }
+
+        let pace = null;
+        if (i > 0 && time != null && points[i - 1].time != null) {
+          const prev = points[i - 1];
+          const dtSec = (time - prev.time) / 1000;
+          const dDist = totalDist - prev.distKm;
+          if (dtSec > 0 && dDist > 0.001) {
+            const p = (dtSec / 60) / dDist;
+            if (p >= 1 && p <= 60) pace = p;
+          }
+        }
+
+        points.push({ lat, lon, ele, hr, time, pace, distKm: totalDist });
+
+        const placeName = getPlaceName(pt);
+        if (placeName) {
+          trackMarkers.push({ name: placeName, distKm: totalDist });
+        }
+      }
+
+      const waypoints = [];
+      doc.querySelectorAll('wpt').forEach((wpt) => {
+        const name = getPlaceName(wpt);
+        if (name) {
+          waypoints.push({
+            lat: wpt.getAttribute('lat'),
+            lon: wpt.getAttribute('lon'),
+            name,
+          });
+        }
+      });
+
+      const routePoints = [];
+      doc.querySelectorAll('rtept').forEach((rtept) => {
+        const name = getPlaceName(rtept);
+        if (name) {
+          routePoints.push({
+            lat: rtept.getAttribute('lat'),
+            lon: rtept.getAttribute('lon'),
+            name,
+          });
+        }
+      });
+
+      const wptMarkers = waypoints.map((wpt) => {
+        const idx = findClosestTrackIndex(wpt, points);
+        return { name: wpt.name, distKm: points[idx].distKm };
+      });
+
+      const rteMarkers = routePoints.map((rte) => {
+        const idx = findClosestTrackIndex(rte, points);
+        return { name: rte.name, distKm: points[idx].distKm };
+      });
+
+      const allMarkersRaw = [...trackMarkers, ...wptMarkers, ...rteMarkers];
+      const seen = new Set();
+      const markers = allMarkersRaw.filter((m) => {
+        const key = `${m.distKm.toFixed(2)}-${m.name}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).sort((a, b) => a.distKm - b.distKm);
+
+      const elevations = points.map((p) => p.ele);
+      const totalDistance = points.length ? points[points.length - 1].distKm : 0;
+      const hrValues = points.map((p) => p.hr).filter((h) => h != null);
+      const hasHeartRate = hrValues.length > 0;
+      const paceValues = points.map((p) => p.pace).filter((v) => v != null);
+      const hasPace = paceValues.length > 0;
+      const avgPace = hasPace ? paceValues.reduce((a, b) => a + b, 0) / paceValues.length : null;
+
+      return {
+        points,
+        totalDistance,
+        elevations,
+        distances: points.map((p) => p.distKm),
+        minEle: Math.min(...elevations),
+        maxEle: Math.max(...elevations),
+        heartRates: hasHeartRate ? points.map((p) => p.hr) : null,
+        minHr: hasHeartRate ? Math.min(...hrValues) : null,
+        maxHr: hasHeartRate ? Math.max(...hrValues) : null,
+        avgHr: hasHeartRate ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length) : null,
+        hasPace,
+        paces: hasPace ? points.map((p) => p.pace) : null,
+        minPace: hasPace ? Math.min(...paceValues) : null,
+        maxPace: hasPace ? Math.max(...paceValues) : null,
+        avgPace: hasPace ? avgPace : null,
+        markers,
+      };
+    };
+
+    const eleAtDist = (data, distKm) => {
+      const pts = data.points;
+      if (!pts.length) return 0;
+      if (distKm <= pts[0].distKm) return pts[0].ele;
+      if (distKm >= pts[pts.length - 1].distKm) return pts[pts.length - 1].ele;
+      for (let i = 1; i < pts.length; i++) {
+        if (pts[i].distKm >= distKm) {
+          const t = (distKm - pts[i - 1].distKm) / (pts[i].distKm - pts[i - 1].distKm);
+          return pts[i - 1].ele + t * (pts[i].ele - pts[i - 1].ele);
+        }
+      }
+      return pts[pts.length - 1].ele;
+    };
+
+    const paceAtDist = (data, distKm) => {
+      const pts = data.points;
+      if (!pts.length || !data.hasPace) return null;
+      const idx = pts.findIndex((p) => p.distKm >= distKm);
+      if (idx === -1) return pts[pts.length - 1]?.pace ?? null;
+      if (idx === 0) return pts[0]?.pace ?? null;
+      const p0 = pts[idx - 1];
+      const p1 = pts[idx];
+      if (p0.pace == null && p1.pace == null) return null;
+      if (p0.pace == null) return p1.pace;
+      if (p1.pace == null) return p0.pace;
+      const t = (distKm - p0.distKm) / (p1.distKm - p0.distKm);
+      return p0.pace + t * (p1.pace - p0.pace);
+    };
+
+    const hrAtDist = (data, distKm) => {
+      const pts = data.points;
+      if (!pts.length || !data.heartRates) return null;
+      const idx = pts.findIndex((p) => p.distKm >= distKm);
+      if (idx === -1) return pts[pts.length - 1]?.hr ?? null;
+      if (idx === 0) return pts[0]?.hr ?? null;
+      const p0 = pts[idx - 1];
+      const p1 = pts[idx];
+      if (p0.hr == null && p1.hr == null) return null;
+      if (p0.hr == null) return p1.hr;
+      if (p1.hr == null) return p0.hr;
+      const t = (distKm - p0.distKm) / (p1.distKm - p0.distKm);
+      return Math.round(p0.hr + t * (p1.hr - p0.hr));
+    };
+
+    const renderElevationStats = () => {
+      const statsEl = document.getElementById('elevationStats');
+      const minEl = document.getElementById('minEle');
+      const maxEl = document.getElementById('maxEle');
+      const diffEl = document.getElementById('eleDiff');
+      const hrWrap = document.getElementById('hrStatsWrap');
+      const minHrEl = document.getElementById('minHr');
+      const maxHrEl = document.getElementById('maxHr');
+      const avgHrEl = document.getElementById('avgHr');
+      if (!profileData || !statsEl) return;
+      statsEl.classList.remove('hidden');
+      minEl.textContent = Math.round(profileData.minEle);
+      maxEl.textContent = Math.round(profileData.maxEle);
+      diffEl.textContent = Math.round(profileData.maxEle - profileData.minEle);
+      if (profileData.minHr != null) {
+        hrWrap?.classList.remove('hidden');
+        minHrEl.textContent = profileData.minHr;
+        maxHrEl.textContent = profileData.maxHr;
+        avgHrEl.textContent = profileData.avgHr;
+      } else {
+        hrWrap?.classList.add('hidden');
+      }
+      const paceWrap = document.getElementById('paceStatsWrap');
+      const avgPaceEl = document.getElementById('avgPace');
+      if (profileData.avgPace != null && paceWrap) {
+        paceWrap.classList.remove('hidden');
+        avgPaceEl.textContent = formatPace(profileData.avgPace);
+      } else {
+        paceWrap?.classList.add('hidden');
+      }
+    };
+
+    const renderPlacesInfo = () => {
+      if (!profileData) return;
+      const allMarkers = [...profileData.markers, ...customMarkers];
+      if (!allMarkers.length) {
+        PLACES_INFO.classList.add('hidden');
+        return;
+      }
+      PLACES_INFO.classList.remove('hidden');
+      const sorted = [...allMarkers].sort((a, b) => a.distKm - b.distKm);
+      PLACES_LIST.innerHTML = sorted
+        .map(
+          (m) => `
+        <div class="place-item">
+          <span class="place-name">${escapeAttr(m.name)}</span>
+          <span class="place-dist">${formatDist(m.distKm)}</span>
+          <span class="place-ele">${Math.round(eleAtDist(profileData, m.distKm))} m.ö.h.</span>
+        </div>
+      `
+        )
+        .join('');
+    };
+
+    const drawChart = (data, hoverKm = null) => {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = CHART.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = 320;
+      CHART.width = w * dpr;
+      CHART.height = h * dpr;
+      CHART.style.width = w + 'px';
+      CHART.style.height = h + 'px';
+
+      const ctx = CHART.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const padding = { top: 40, right: 80, bottom: 50, left: 60 };
+      const plotW = w - padding.left - padding.right;
+      const plotH = h - padding.top - padding.bottom;
+
+      const allMarkers = [...data.markers, ...customMarkers];
+      const minDist = 0;
+      const maxDist = data.totalDistance;
+      const minEle = Math.floor(data.minEle / 50) * 50 - 50;
+      const maxEle = Math.ceil(data.maxEle / 50) * 50 + 50;
+
+      const xScale = (km) => padding.left + (km / maxDist) * plotW;
+      const yScale = (m) => padding.top + plotH - ((m - minEle) / (maxEle - minEle)) * plotH;
+
+      ctx.fillStyle = '#0d0f12';
+      ctx.fillRect(0, 0, w, h);
+
+      const distTicks = Math.min(8, Math.max(5, Math.ceil(maxDist / 5)));
+      const distStep = maxDist / distTicks;
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        const x = xScale(km);
+        ctx.beginPath();
+        ctx.moveTo(x, padding.top);
+        ctx.lineTo(x, h - padding.bottom);
+        ctx.stroke();
+      }
+      for (let m = minEle; m <= maxEle; m += (maxEle - minEle) / 5) {
+        const y = yScale(m);
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(w - padding.right, y);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(74, 185, 210, 0.5)';
+      ctx.strokeStyle = '#4ab9d2';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(xScale(0), yScale(data.elevations[0]));
+      data.points.forEach((p, i) => {
+        ctx.lineTo(xScale(p.distKm), yScale(p.ele));
+      });
+      ctx.lineTo(xScale(maxDist), h - padding.bottom);
+      ctx.lineTo(xScale(0), h - padding.bottom);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#4ab9d2';
+      ctx.strokeStyle = '#4ab9d2';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(xScale(0), yScale(data.elevations[0]));
+      data.points.forEach((p) => ctx.lineTo(xScale(p.distKm), yScale(p.ele)));
+      ctx.stroke();
+
+      allMarkers.forEach((m) => {
+        const x = xScale(m.distKm);
+        const ele = eleAtDist(data, m.distKm);
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(x, padding.top);
+        ctx.lineTo(x, yScale(ele));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      const distDecimals = distStep < 1 ? 2 : distStep < 10 ? 1 : 0;
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '11px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        ctx.fillText(km.toFixed(distDecimals), xScale(km), h - padding.bottom + 20);
+      }
+
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let m = minEle; m <= maxEle; m += Math.round((maxEle - minEle) / 5)) {
+        ctx.fillText(String(m), padding.left - 10, yScale(m));
+      }
+
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '12px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Kilometer', w / 2, h - 10);
+
+      ctx.save();
+      ctx.translate(20, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('M.ö.h.', 0, 0);
+      ctx.restore();
+
+      ctx.fillStyle = '#4ab9d2';
+      ctx.font = 'bold 18px "Outfit", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        `${Number(data.totalDistance).toFixed(data.totalDistance >= 10 ? 1 : 2)} KM`,
+        w - padding.right,
+        padding.top - 10
+      );
+
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.font = '11px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
+      ctx.shadowBlur = 2;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 1;
+
+      allMarkers.forEach((m) => {
+        const x = xScale(m.distKm);
+        const label = `${m.name} ${formatDist(m.distKm)}`;
+        ctx.fillText(label, x, h - padding.bottom + 38);
+      });
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+
+      if (hoverKm != null && hoverKm >= 0 && hoverKm <= maxDist) {
+        const x = xScale(hoverKm);
+        const ele = eleAtDist(data, hoverKm);
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, padding.top);
+        ctx.lineTo(x, yScale(ele));
+        ctx.lineTo(padding.left, yScale(ele));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(padding.left, yScale(ele), x - padding.left, 2);
+      }
+    };
+
+    let hoverPulseKm = null;
+
+    const redrawCharts = (hoverKm = null) => {
+      if (!profileData) return;
+      drawChart(profileData, hoverKm);
+      if (profileData.minHr != null) drawPulseChart(profileData, hoverKm);
+      if (profileData.hasPace) drawPaceChart(profileData, hoverKm);
+    };
+
+    const drawPulseChart = (data, hoverKm = null) => {
+      if (!data?.heartRates || !PULSE_CHART) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = PULSE_CHART.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = 240;
+      PULSE_CHART.width = w * dpr;
+      PULSE_CHART.height = h * dpr;
+      PULSE_CHART.style.width = w + 'px';
+      PULSE_CHART.style.height = h + 'px';
+
+      const ctx = PULSE_CHART.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const padding = { top: 30, right: 50, bottom: 40, left: 45 };
+      const plotW = w - padding.left - padding.right;
+      const plotH = h - padding.top - padding.bottom;
+      const maxDist = data.totalDistance;
+      const minHr = Math.floor(data.minHr / 10) * 10 - 10;
+      const maxHr = Math.ceil(data.maxHr / 10) * 10 + 10;
+
+      const xScale = (km) => padding.left + (km / maxDist) * plotW;
+      const yScale = (bpm) => padding.top + plotH - ((bpm - minHr) / (maxHr - minHr)) * plotH;
+
+      ctx.fillStyle = '#0d0f12';
+      ctx.fillRect(0, 0, w, h);
+
+      const distTicks = Math.min(8, Math.max(5, Math.ceil(maxDist / 5)));
+      const distStep = maxDist / distTicks;
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        ctx.beginPath();
+        ctx.moveTo(xScale(km), padding.top);
+        ctx.lineTo(xScale(km), h - padding.bottom);
+        ctx.stroke();
+      }
+      for (let bpm = minHr; bpm <= maxHr; bpm += Math.round((maxHr - minHr) / 5)) {
+        ctx.beginPath();
+        ctx.moveTo(padding.left, yScale(bpm));
+        ctx.lineTo(w - padding.right, yScale(bpm));
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(232, 112, 112, 0.45)';
+      ctx.strokeStyle = '#e87070';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let started = false;
+      data.points.forEach((p) => {
+        if (p.hr == null) {
+          started = false;
+          return;
+        }
+        const x = xScale(p.distKm);
+        const y = yScale(p.hr);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(xScale(maxDist), h - padding.bottom);
+      ctx.lineTo(xScale(0), h - padding.bottom);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e87070';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      started = false;
+      data.points.forEach((p) => {
+        if (p.hr == null) {
+          started = false;
+          return;
+        }
+        const x = xScale(p.distKm);
+        const y = yScale(p.hr);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const distDecimals = distStep < 1 ? 2 : distStep < 10 ? 1 : 0;
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '10px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        ctx.fillText(km.toFixed(distDecimals), xScale(km), h - padding.bottom + 16);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let bpm = minHr; bpm <= maxHr; bpm += Math.round((maxHr - minHr) / 5)) {
+        ctx.fillText(String(bpm), padding.left - 8, yScale(bpm));
+      }
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '11px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Kilometer', w / 2, h - 8);
+      ctx.save();
+      ctx.translate(16, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('bpm', 0, 0);
+      ctx.restore();
+
+      if (hoverKm != null && hoverKm >= 0 && hoverKm <= maxDist) {
+        const hr = hrAtDist(data, hoverKm);
+        if (hr != null) {
+          const x = xScale(hoverKm);
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x, padding.top);
+          ctx.lineTo(x, yScale(hr));
+          ctx.lineTo(padding.left, yScale(hr));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    };
+
+    const drawPaceChart = (data, hoverKm = null) => {
+      if (!data?.hasPace || !PACE_CHART) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = PACE_CHART.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = 240;
+      PACE_CHART.width = w * dpr;
+      PACE_CHART.height = h * dpr;
+      PACE_CHART.style.width = w + 'px';
+      PACE_CHART.style.height = h + 'px';
+
+      const ctx = PACE_CHART.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const padding = { top: 30, right: 50, bottom: 40, left: 45 };
+      const plotW = w - padding.left - padding.right;
+      const plotH = h - padding.top - padding.bottom;
+      const maxDist = data.totalDistance;
+      const minPace = Math.floor(data.minPace);
+      const maxPace = Math.ceil(data.maxPace) + 1;
+
+      const xScale = (km) => padding.left + (km / maxDist) * plotW;
+      const yScale = (p) => padding.top + plotH - ((p - minPace) / (maxPace - minPace)) * plotH;
+
+      ctx.fillStyle = '#0d0f12';
+      ctx.fillRect(0, 0, w, h);
+
+      const distTicks = Math.min(8, Math.max(5, Math.ceil(maxDist / 5)));
+      const distStep = maxDist / distTicks;
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        ctx.beginPath();
+        ctx.moveTo(xScale(km), padding.top);
+        ctx.lineTo(xScale(km), h - padding.bottom);
+        ctx.stroke();
+      }
+      const paceStep = (maxPace - minPace) / 5;
+      for (let p = minPace; p <= maxPace; p += paceStep) {
+        ctx.beginPath();
+        ctx.moveTo(padding.left, yScale(p));
+        ctx.lineTo(w - padding.right, yScale(p));
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(92, 184, 138, 0.45)';
+      ctx.strokeStyle = '#5cb88a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let started = false;
+      data.points.forEach((p) => {
+        if (p.pace == null) {
+          started = false;
+          return;
+        }
+        const x = xScale(p.distKm);
+        const y = yScale(p.pace);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(xScale(maxDist), h - padding.bottom);
+      ctx.lineTo(xScale(0), h - padding.bottom);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5cb88a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      started = false;
+      data.points.forEach((p) => {
+        if (p.pace == null) {
+          started = false;
+          return;
+        }
+        const x = xScale(p.distKm);
+        const y = yScale(p.pace);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const distDecimals = distStep < 1 ? 2 : distStep < 10 ? 1 : 0;
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '10px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= distTicks; i++) {
+        const km = Math.min(i * distStep, maxDist);
+        ctx.fillText(km.toFixed(distDecimals), xScale(km), h - padding.bottom + 16);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let p = minPace; p <= maxPace; p += paceStep) {
+        ctx.fillText(`${Math.round(p)}`, padding.left - 8, yScale(p));
+      }
+      ctx.fillStyle = '#e8e8e8';
+      ctx.font = '11px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Kilometer', w / 2, h - 8);
+      ctx.save();
+      ctx.translate(16, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('min/km', 0, 0);
+      ctx.restore();
+
+      if (hoverKm != null && hoverKm >= 0 && hoverKm <= maxDist) {
+        const pace = paceAtDist(data, hoverKm);
+        if (pace != null) {
+          const x = xScale(hoverKm);
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x, padding.top);
+          ctx.lineTo(x, yScale(pace));
+          ctx.lineTo(padding.left, yScale(pace));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    };
+
+    const initRouteMap = (data) => {
+      if (!data?.points?.length) return;
+      MAP_CONTAINER.classList.remove('hidden');
+      if (routeMap) {
+        routeMap.remove();
+        routeMap = null;
+      }
+      const latlngs = data.points.map((p) => [p.lat, p.lon]);
+      const bounds = L.latLngBounds(latlngs);
+      routeMap = L.map('map', {
+        center: bounds.getCenter(),
+        zoom: 12,
+        zoomControl: true,
+      });
+      routeMap.addLayer(
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap',
+          maxZoom: 19,
+        })
+      );
+      L.polyline(latlngs, {
+        color: '#4ab9d2',
+        weight: 4,
+        opacity: 0.9,
+      }).addTo(routeMap);
+      L.marker(latlngs[0]).addTo(routeMap)
+        .bindPopup('Start');
+      if (latlngs.length > 1) {
+        L.marker(latlngs[latlngs.length - 1]).addTo(routeMap)
+          .bindPopup('Mål');
+      }
+      routeMap.fitBounds(bounds.pad(0.1));
+      setTimeout(() => routeMap?.invalidateSize(), 100);
+    };
+
+    const showError = (msg) => {
+      ERROR_EL.textContent = msg;
+      ERROR_EL.classList.add('visible');
+      CHART_SECTION.classList.add('hidden');
+    };
+
+    const hideError = () => {
+      ERROR_EL.classList.remove('visible');
+    };
+
+    const handleFile = (file) => {
+      hideError();
+      if (!file?.name?.toLowerCase().endsWith('.gpx') && !file?.type?.includes('gpx')) {
+        showError('Välj en GPX-fil (.gpx)');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          profileData = parseGPX(e.target.result);
+          customMarkers = [];
+          poiList = [];
+          BUILDINGS_INFO?.classList.add('hidden');
+          renderElevationStats();
+          renderMarkersForm();
+          renderPlacesInfo();
+          CHART_SECTION.classList.remove('hidden');
+          if (profileData.minHr != null) {
+            PULSE_CHART_WRAP?.classList.remove('hidden');
+            drawPulseChart(profileData);
+          } else {
+            PULSE_CHART_WRAP?.classList.add('hidden');
+          }
+          if (profileData.hasPace) {
+            PACE_CHART_WRAP?.classList.remove('hidden');
+            drawPaceChart(profileData);
+          } else {
+            PACE_CHART_WRAP?.classList.add('hidden');
+          }
+          redrawCharts();
+          initRouteMap(profileData);
+        } catch (err) {
+          showError(err.message || 'Kunde inte läsa GPX-filen');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    const extractPlaceName = (addr) => {
+      if (!addr) return null;
+      const order = ['village', 'town', 'municipality', 'city', 'county', 'state_district', 'state'];
+      for (const key of order) {
+        if (addr[key]) return addr[key];
+      }
+      return addr.country || null;
+    };
+
+    const fetchPlaceNames = async () => {
+      if (!profileData) return;
+      const pts = profileData.points;
+      if (!pts.length) return;
+      const maxSamples = 8;
+      const step = Math.max(1, Math.floor((pts.length - 1) / (maxSamples - 1)));
+      const samples = [];
+      for (let i = 0; i < pts.length; i += step) {
+        samples.push(pts[i]);
+        if (samples.length >= maxSamples) break;
+      }
+      if (pts.length > 1 && samples[samples.length - 1] !== pts[pts.length - 1]) {
+        samples.push(pts[pts.length - 1]);
+      }
+      FETCH_PLACES_BTN.disabled = true;
+      FETCH_PLACES_BTN.textContent = 'Hämtar...';
+      const newMarkers = [];
+      for (let i = 0; i < samples.length; i++) {
+        const p = samples[i];
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${p.lat}&lon=${p.lon}&format=json&addressdetails=1`,
+            { headers: { 'Accept-Language': 'sv', 'User-Agent': 'GarminElevationProfile/1.0' } }
+          );
+          const data = await res.json();
+          const name = extractPlaceName(data?.address);
+          if (name) {
+            const existing = newMarkers.find((m) => m.name === name && Math.abs(m.distKm - p.distKm) < 2);
+            if (!existing) newMarkers.push({ name, distKm: p.distKm });
+          }
+        } catch (_) {}
+        if (i < samples.length - 1) await new Promise((r) => setTimeout(r, 1100));
+      }
+      const existing = [...profileData.markers, ...customMarkers];
+      const existingKeys = new Set(existing.map((m) => `${m.distKm.toFixed(2)}-${m.name}`));
+      for (const m of newMarkers) {
+        const key = `${m.distKm.toFixed(2)}-${m.name}`;
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
+          customMarkers.push(m);
+        }
+      }
+      customMarkers.sort((a, b) => a.distKm - b.distKm);
+      FETCH_PLACES_BTN.disabled = false;
+      FETCH_PLACES_BTN.textContent = 'Hämta ortsnamn';
+      renderMarkersForm();
+      renderPlacesInfo();
+      redrawCharts(hoverDistKm);
+    };
+
+    const CATEGORY_LABELS = {
+      mat: 'Mat & dryck',
+      natur: 'Natur & utsikt',
+      service: 'Service',
+      rekreation: 'Rekreation',
+      kultur: 'Kultur & historia',
+      byggnad: 'Byggnad',
+    };
+
+    const getCategoryFromTags = (tags) => {
+      if (!tags) return 'byggnad';
+      const a = tags.amenity;
+      const t = tags.tourism;
+      const h = tags.historic;
+      const l = tags.leisure;
+      const n = tags.natural;
+      if (['restaurant', 'cafe', 'fast_food', 'pub', 'bar'].includes(a)) return 'mat';
+      if (['drinking_water', 'toilets'].includes(a)) return 'service';
+      if (['viewpoint', 'attraction', 'artwork'].includes(t)) return 'natur';
+      if (t === 'museum') return 'kultur';
+      if (t === 'picnic_site' || t === 'camp_site') return 'rekreation';
+      if (['monument', 'memorial', 'ruins', 'castle', 'museum'].includes(h)) return 'kultur';
+      if (['park', 'playground'].includes(l)) return 'rekreation';
+      if (['peak', 'spring', 'cave_entrance', 'cave'].includes(n)) return 'natur';
+      if (tags.shop) return 'service';
+      if (tags.building) return 'byggnad';
+      return 'byggnad';
+    };
+
+    const getPOILabel = (tags, type) => {
+      if (!tags) return type === 'way' ? 'Byggnad' : 'Plats';
+      if (tags.name) return tags.name;
+      if (tags['addr:housename']) return tags['addr:housename'];
+      const street = tags['addr:street'];
+      const nr = tags['addr:housenumber'];
+      if (street && nr) return `${street} ${nr}`;
+      if (street) return street;
+      const a = tags.amenity;
+      const t = tags.tourism;
+      const h = tags.historic;
+      const l = tags.leisure;
+      const n = tags.natural;
+      const labels = {
+        restaurant: 'Restaurang', cafe: 'Café', fast_food: 'Snabbmat', pub: 'Pub', bar: 'Bar',
+        drinking_water: 'Vattenpump', toilets: 'Toalett',
+        viewpoint: 'Utsiktspunkt', museum: 'Museum', picnic_site: 'Picknickplats', camp_site: 'Camping',
+        monument: 'Monument', memorial: 'Minnesmärke', ruins: 'Ruiner', castle: 'Slott',
+        park: 'Park', playground: 'Lekplats', peak: 'Topp', spring: 'Källa', cave_entrance: 'Grottingång', cave: 'Grotta',
+      };
+      const label = labels[a] || labels[t] || labels[h] || labels[l] || labels[n];
+      if (label) return label;
+      const b = tags.building;
+      const bLabels = { house: 'Hus', residential: 'Bostad', apartment: 'Lägenhetshus', commercial: 'Affär', retail: 'Butik' };
+      return bLabels[b] || (b ? b.charAt(0).toUpperCase() + b.slice(1) : type === 'way' ? 'Byggnad' : 'Plats');
+    };
+
+    const getCoords = (el) => {
+      if (el.type === 'node') return { lat: el.lat, lon: el.lon };
+      if (el.center) return { lat: el.center.lat, lon: el.center.lon };
+      if (el.geometry?.length) {
+        let clat = 0, clon = 0;
+        el.geometry.forEach((g) => { clat += g.lat; clon += g.lon; });
+        return { lat: clat / el.geometry.length, lon: clon / el.geometry.length };
+      }
+      return null;
+    };
+
+    const fetchAllPOIs = async () => {
+      if (!profileData) return;
+      const pts = profileData.points;
+      if (!pts.length) return;
+      const lats = pts.map((p) => p.lat);
+      const lons = pts.map((p) => p.lon);
+      const pad = 0.003;
+      const bbox = `${Math.min(...lats) - pad},${Math.min(...lons) - pad},${Math.max(...lats) + pad},${Math.max(...lons) + pad}`;
+      FETCH_ALL_POIS_BTN.disabled = true;
+      FETCH_ALL_POIS_BTN.textContent = 'Hämtar...';
+      try {
+        const query = `[out:json][timeout:45];
+(
+  node["amenity"~"restaurant|cafe|fast_food|pub|bar|drinking_water|toilets"](${bbox});
+  node["tourism"~"viewpoint|museum|picnic_site|camp_site|attraction|artwork"](${bbox});
+  node["historic"~"monument|memorial|ruins|castle"](${bbox});
+  node["leisure"~"park|playground"](${bbox});
+  node["natural"~"peak|spring|cave_entrance|cave"](${bbox});
+  node["shop"](${bbox});
+  way["building"](${bbox});
+  way["amenity"~"restaurant|cafe|fast_food|pub|bar"](${bbox});
+  way["tourism"~"museum|attraction"](${bbox});
+  way["historic"~"monument|memorial|ruins|castle"](${bbox});
+  way["leisure"~"park|playground"](${bbox});
+);
+out center geom;`;
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: query,
+        });
+        const data = await res.json();
+        const items = [];
+        const MAX_DIST = 80;
+        const seen = new Set();
+        for (const el of data.elements || []) {
+          const coords = getCoords(el);
+          if (!coords) continue;
+          const distM = distanceToTrack(coords.lat, coords.lon, pts);
+          if (distM > MAX_DIST) continue;
+          const idx = findClosestTrackIndex(coords, pts);
+          const distKm = pts[idx].distKm;
+          const label = getPOILabel(el.tags, el.type);
+          const category = getCategoryFromTags(el.tags);
+          const key = `${distKm.toFixed(2)}-${category}-${label}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const address = el.tags?.['addr:street'] && el.tags?.['addr:housenumber']
+            ? `${el.tags['addr:street']} ${el.tags['addr:housenumber']}`
+            : null;
+          items.push({
+            name: label,
+            address,
+            distKm,
+            ele: Math.round(eleAtDist(profileData, distKm)),
+            category,
+          });
+        }
+        items.sort((a, b) => a.distKm - b.distKm);
+        poiList = items.slice(0, 400);
+        renderPOIs();
+      } catch (err) {
+        poiList = [];
+        BUILDINGS_INFO.classList.remove('hidden');
+        BUILDINGS_TITLE.textContent = 'Platser längs rutten';
+        BUILDINGS_DESC.textContent = 'Kunde inte hämta platser. Kontrollera internet och försök igen.';
+        BUILDINGS_LIST.innerHTML = '';
+      }
+      FETCH_ALL_POIS_BTN.disabled = false;
+      FETCH_ALL_POIS_BTN.textContent = 'Hämta alla platser';
+    };
+
+    const renderPOIs = () => {
+      if (!BUILDINGS_INFO) return;
+      BUILDINGS_INFO.classList.remove('hidden');
+      BUILDINGS_TITLE.textContent = 'Platser längs rutten';
+      if (!poiList.length) {
+        BUILDINGS_DESC.textContent = 'Inga platser hittades inom 80 m från rutten.';
+        BUILDINGS_LIST.innerHTML = '';
+        return;
+      }
+      const byCat = {};
+      poiList.forEach((p) => { byCat[p.category] = (byCat[p.category] || 0) + 1; });
+      const summary = Object.entries(byCat)
+        .map(([k, n]) => `${CATEGORY_LABELS[k] || k}: ${n}`)
+        .join(' · ');
+      BUILDINGS_DESC.textContent = `${poiList.length} platser hittade. ${summary}`;
+      BUILDINGS_LIST.innerHTML = poiList
+        .map(
+          (p) => `
+        <div class="building-item">
+          <span class="poi-category" data-cat="${escapeAttr(p.category)}">${escapeAttr(CATEGORY_LABELS[p.category] || p.category)}</span>
+          <div>
+            <span class="building-name">${escapeAttr(p.name)}</span>
+            ${p.address ? `<div class="building-address">${escapeAttr(p.address)}</div>` : ''}
+          </div>
+          <span class="place-dist">${formatDist(p.distKm)}</span>
+          <span class="place-ele">${p.ele} m.ö.h.</span>
+        </div>
+      `
+        )
+        .join('');
+    };
+
+    const formatPace = (minPerKm) => {
+      const min = Math.floor(minPerKm);
+      const sec = Math.round((minPerKm - min) * 60);
+      return `${min}:${sec.toString().padStart(2, '0')} min/km`;
+    };
+
+    const formatDist = (km, decimals = 2) => {
+      const d = decimals ?? (km < 1 ? 3 : km < 10 ? 2 : 1);
+      return `${Number(km).toFixed(d)} km`;
+    };
+
+    const escapeAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+    const renderMarkersForm = () => {
+      let html = '';
+      customMarkers.forEach((m, i) => {
+        html += `
+          <div class="marker-row" data-idx="${i}">
+            <input type="text" placeholder="Platsnamn" value="${escapeAttr(m.name)}">
+            <input type="number" step="0.01" min="0" placeholder="km" value="${m.distKm}">
+            <button type="button" class="remove-marker">Ta bort</button>
+          </div>
+        `;
+      });
+      MARKERS_LIST.innerHTML = html;
+      MARKERS_LIST.querySelectorAll('.marker-row').forEach((row) => {
+        const idx = parseInt(row.dataset.idx, 10);
+        const inputs = row.querySelectorAll('input');
+        inputs.forEach((inp) => {
+          inp.addEventListener('change', () => {
+            customMarkers[idx] = {
+              name: row.querySelector('input[type="text"]').value,
+              distKm: parseFloat(row.querySelector('input[type="number"]').value) || 0,
+            };
+            if (profileData) {
+              renderPlacesInfo();
+              redrawCharts(hoverDistKm);
+            }
+          });
+        });
+        row.querySelector('.remove-marker').addEventListener('click', () => {
+          customMarkers.splice(idx, 1);
+          renderMarkersForm();
+          if (profileData) {
+            renderPlacesInfo();
+            redrawCharts(hoverDistKm);
+          }
+        });
+      });
+    };
+
+    FETCH_PLACES_BTN.addEventListener('click', fetchPlaceNames);
+    FETCH_ALL_POIS_BTN.addEventListener('click', fetchAllPOIs);
+
+    ADD_MARKER_BTN.addEventListener('click', () => {
+      if (!profileData) return;
+      const lastDist = profileData.totalDistance / 2;
+      customMarkers.push({
+        name: 'Ny plats',
+        distKm: Math.min(lastDist, profileData.totalDistance),
+      });
+      renderMarkersForm();
+      renderPlacesInfo();
+      redrawCharts(hoverDistKm);
+    });
+
+    UPLOAD_ZONE.addEventListener('click', () => FILE_INPUT.click());
+    UPLOAD_ZONE.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      UPLOAD_ZONE.classList.add('dragover');
+    });
+    UPLOAD_ZONE.addEventListener('dragleave', () => UPLOAD_ZONE.classList.remove('dragover'));
+    UPLOAD_ZONE.addEventListener('drop', (e) => {
+      e.preventDefault();
+      UPLOAD_ZONE.classList.remove('dragover');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+    FILE_INPUT.addEventListener('change', () => {
+      const file = FILE_INPUT.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    window.addEventListener('resize', () => {
+      if (profileData) redrawCharts(hoverDistKm);
+    });
+
+    const PADDING = { top: 40, right: 80, bottom: 50, left: 60 };
+
+    CHART_WRAP?.addEventListener('mousemove', (e) => {
+      if (!profileData) return;
+      const rect = CHART_WRAP.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const w = rect.width;
+      const plotW = w - PADDING.left - PADDING.right;
+      let distKm;
+      if (mouseX < PADDING.left) distKm = 0;
+      else if (mouseX > w - PADDING.right) distKm = profileData.totalDistance;
+      else distKm = (Math.max(0, mouseX - PADDING.left) / plotW) * profileData.totalDistance;
+      hoverDistKm = distKm;
+      const ele = Math.round(eleAtDist(profileData, distKm));
+      const hr = hrAtDist(profileData, distKm);
+      const pace = paceAtDist(profileData, distKm);
+      const parts = [formatDist(distKm), `${ele} m.ö.h.`];
+      if (hr != null) parts.push(`${hr} bpm`);
+      if (pace != null) parts.push(formatPace(pace));
+      CHART_TOOLTIP.textContent = parts.join(' · ');
+      CHART_TOOLTIP.style.left = `${mouseX + 12}px`;
+      CHART_TOOLTIP.style.top = `${e.clientY - rect.top + 12}px`;
+      CHART_TOOLTIP.classList.remove('hidden');
+      redrawCharts(hoverDistKm);
+    });
+
+    CHART_WRAP?.addEventListener('mouseleave', () => {
+      hoverDistKm = null;
+      CHART_TOOLTIP.classList.add('hidden');
+      PULSE_TOOLTIP?.classList.add('hidden');
+      PACE_TOOLTIP?.classList.add('hidden');
+      if (profileData) redrawCharts();
+    });
+
+    const setupPaceChartHover = () => {
+      const wrap = PACE_CHART_INNER;
+      if (!wrap || !profileData?.hasPace) return;
+      wrap.addEventListener('mousemove', (e) => {
+        const rect = wrap.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const w = rect.width;
+        const plotW = w - PADDING.left - PADDING.right;
+        let distKm;
+        if (mouseX < PADDING.left) distKm = 0;
+        else if (mouseX > w - PADDING.right) distKm = profileData.totalDistance;
+        else distKm = (Math.max(0, mouseX - PADDING.left) / plotW) * profileData.totalDistance;
+        hoverDistKm = distKm;
+        const pace = paceAtDist(profileData, distKm);
+        const hr = hrAtDist(profileData, distKm);
+        const ele = Math.round(eleAtDist(profileData, distKm));
+        if (pace != null || hr != null) {
+          const parts = [formatDist(distKm)];
+          if (pace != null) parts.push(formatPace(pace));
+          if (hr != null) parts.push(`${hr} bpm`);
+          parts.push(`${ele} m.ö.h.`);
+          PACE_TOOLTIP.textContent = parts.join(' · ');
+          PACE_TOOLTIP.style.left = `${mouseX + 12}px`;
+          PACE_TOOLTIP.style.top = `${e.clientY - rect.top + 12}px`;
+          PACE_TOOLTIP.classList.remove('hidden');
+        }
+        redrawCharts(hoverDistKm);
+      });
+      wrap.addEventListener('mouseleave', () => {
+        hoverDistKm = null;
+        PACE_TOOLTIP?.classList.add('hidden');
+        if (profileData) redrawCharts();
+      });
+    };
+
+    const setupPulseChartHover = () => {
+      const wrap = PULSE_CHART_INNER;
+      if (!wrap || !profileData?.heartRates) return;
+      wrap.addEventListener('mousemove', (e) => {
+        const rect = wrap.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const w = rect.width;
+        const plotW = w - PADDING.left - PADDING.right;
+        let distKm;
+        if (mouseX < PADDING.left) distKm = 0;
+        else if (mouseX > w - PADDING.right) distKm = profileData.totalDistance;
+        else distKm = (Math.max(0, mouseX - PADDING.left) / plotW) * profileData.totalDistance;
+        hoverDistKm = distKm;
+        const hr = hrAtDist(profileData, distKm);
+        const ele = Math.round(eleAtDist(profileData, distKm));
+        const pace = paceAtDist(profileData, distKm);
+        if (hr != null || pace != null) {
+          const parts = [formatDist(distKm)];
+          if (hr != null) parts.push(`${hr} bpm`);
+          if (pace != null) parts.push(formatPace(pace));
+          parts.push(`${ele} m.ö.h.`);
+          PULSE_TOOLTIP.textContent = parts.join(' · ');
+          PULSE_TOOLTIP.style.left = `${mouseX + 12}px`;
+          PULSE_TOOLTIP.style.top = `${e.clientY - rect.top + 12}px`;
+          PULSE_TOOLTIP.classList.remove('hidden');
+        }
+        redrawCharts(hoverDistKm);
+      });
+      wrap.addEventListener('mouseleave', () => {
+        hoverDistKm = null;
+        PULSE_TOOLTIP?.classList.add('hidden');
+        if (profileData) redrawCharts();
+      });
+    };
+    setupPulseChartHover();
+    setupPaceChartHover();
+  </script>
+</body>
+</html>
